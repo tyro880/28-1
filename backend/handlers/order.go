@@ -3,6 +3,7 @@ package handlers
 import (
 	"math"
 	"net/http"
+	"strconv"
 	"time"
 
 	"ordering-system/middleware"
@@ -170,10 +171,14 @@ func GetStudentOrders(c *gin.Context) {
 	pageSize := 10
 
 	if p := c.Query("page"); p != "" {
-		page = parseInt(p)
+		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
+			page = parsed
+		}
 	}
 	if ps := c.Query("page_size"); ps != "" {
-		pageSize = parseInt(ps)
+		if parsed, err := strconv.Atoi(ps); err == nil && parsed > 0 {
+			pageSize = parsed
+		}
 	}
 
 	// 计算偏移量
@@ -316,9 +321,17 @@ func PrepareOrder(c *gin.Context) {
 		return
 	}
 
+	// 重新获取订单以获取更新后的时间
+	models.DB.First(&order, order.ID)
+
 	// 广播订单状态更新（通过 WebSocket）
-	// 这里需要一个全局的 hub 实例，实际项目中应该通过依赖注入
-	// 简化处理，这里只返回成功
+	ws.BroadcastOrderUpdateGlobal(ws.OrderUpdateData{
+		OrderID:    order.ID,
+		OrderNo:    order.OrderNo,
+		Status:     order.Status,
+		StatusText: ws.StatusTextMap[order.Status],
+		UpdatedAt:  order.UpdatedAt.String(),
+	})
 
 	c.JSON(http.StatusOK, gin.H{"message": "已开始备餐", "status": models.OrderStatusPreparing})
 }
@@ -356,16 +369,17 @@ func ReadyForPickup(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "已通知取餐", "status": models.OrderStatusReady})
-}
+	// 重新获取订单以获取更新后的时间
+	models.DB.First(&order, order.ID)
 
-// 辅助函数：解析字符串为整数
-func parseInt(s string) int {
-	var n int
-	for _, c := range s {
-		if c >= '0' && c <= '9' {
-			n = n*10 + int(c-'0')
-		}
-	}
-	return n
+	// 广播订单状态更新（通过 WebSocket）
+	ws.BroadcastOrderUpdateGlobal(ws.OrderUpdateData{
+		OrderID:    order.ID,
+		OrderNo:    order.OrderNo,
+		Status:     order.Status,
+		StatusText: ws.StatusTextMap[order.Status],
+		UpdatedAt:  order.UpdatedAt.String(),
+	})
+
+	c.JSON(http.StatusOK, gin.H{"message": "已通知取餐", "status": models.OrderStatusReady})
 }

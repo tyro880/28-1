@@ -1,12 +1,24 @@
 package ws
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
+
+// 全局 Hub 实例
+var GlobalHub *Hub
+
+// 状态文本映射
+var StatusTextMap = map[string]string{
+	"pending":   "待处理",
+	"preparing": "备餐中",
+	"ready":     "可取餐",
+	"completed": "已完成",
+}
 
 // WebSocket 消息类型
 const (
@@ -23,11 +35,11 @@ type Message struct {
 
 // 订单更新消息
 type OrderUpdateData struct {
-	OrderID     uint   `json:"order_id"`
-	OrderNo     string `json:"order_no"`
-	Status      string `json:"status"`
-	StatusText  string `json:"status_text"`
-	UpdatedAt   string `json:"updated_at"`
+	OrderID    uint   `json:"order_id"`
+	OrderNo    string `json:"order_no"`
+	Status     string `json:"status"`
+	StatusText string `json:"status_text"`
+	UpdatedAt  string `json:"updated_at"`
 }
 
 // WebSocket 客户端
@@ -54,12 +66,13 @@ type Hub struct {
 }
 
 func NewHub() *Hub {
-	return &Hub{
+	GlobalHub = &Hub{
 		broadcast:  make(chan Message),
 		register:   make(chan *Client),
 		unregister: make(chan *Client),
 		clients:    make(map[*Client]bool),
 	}
+	return GlobalHub
 }
 
 func (h *Hub) Run() {
@@ -98,6 +111,23 @@ func (h *Hub) BroadcastOrderUpdate(data OrderUpdateData) {
 		Data: data,
 	}
 	h.broadcast <- message
+}
+
+// 便捷函数：通过全局 Hub 广播订单更新
+func BroadcastOrderUpdateGlobal(data OrderUpdateData) {
+	if GlobalHub != nil {
+		GlobalHub.BroadcastOrderUpdate(data)
+	}
+}
+
+// 将消息序列化为 JSON
+func mustMarshal(msg Message) []byte {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		log.Printf("Failed to marshal WebSocket message: %v", err)
+		return []byte(`{"type":"error","data":"marshal failed"}`)
+	}
+	return data
 }
 
 var upgrader = websocket.Upgrader{

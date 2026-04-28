@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"ordering-system/models"
@@ -44,10 +45,10 @@ func GetAdminStats(c *gin.Context) {
 
 	// 各窗口销量排行
 	type WindowSales struct {
-		WindowID   uint    `json:"window_id"`
-		WindowName string  `json:"window_name"`
-		OrderCount int     `json:"order_count"`
-		Revenue    float64 `json:"revenue"`
+		WindowID   uint    `json:"window_id" gorm:"column:window_id"`
+		WindowName string  `json:"window_name" gorm:"column:window_name"`
+		OrderCount int     `json:"order_count" gorm:"column:order_count"`
+		Revenue    float64 `json:"revenue" gorm:"column:revenue"`
 	}
 
 	var windowSales []WindowSales
@@ -77,10 +78,14 @@ func GetAllOrders(c *gin.Context) {
 	pageSize := 20
 
 	if p := c.Query("page"); p != "" {
-		page = parseInt(p)
+		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
+			page = parsed
+		}
 	}
 	if ps := c.Query("page_size"); ps != "" {
-		pageSize = parseInt(ps)
+		if parsed, err := strconv.Atoi(ps); err == nil && parsed > 0 {
+			pageSize = parsed
+		}
 	}
 
 	// 计算偏移量

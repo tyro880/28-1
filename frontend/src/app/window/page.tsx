@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/stores/authStore'
 import { authApi, Order, windowAdminApi } from '@/lib/api'
-import { Store, ClipboardList, Package, LogOut, ChefHat, Bell, Loader2, RefreshCw } from 'lucide-react'
+import { Store, ClipboardList, Package, LogOut, ChefHat, Bell, Loader2, RefreshCw, CheckCircle } from 'lucide-react'
 
 const statusMap: Record<string, { text: string; color: string; bgColor: string }> = {
   pending: { text: '待处理', color: 'text-gray-600', bgColor: 'bg-gray-100' },
@@ -464,5 +464,3 @@ function OrderCard({
     </div>
   )
 }
-
-import { CheckCircle } from 'lucide-react'
