@@ -198,6 +198,12 @@ func (c *Client) writePump() {
 				return
 			}
 			w.Write(message)
+			
+			// 必须调用 Close() 才能 flush 发送消息
+			if err := w.Close(); err != nil {
+				log.Printf("Failed to close writer: %v", err)
+				return
+			}
 		}
 	}
 }

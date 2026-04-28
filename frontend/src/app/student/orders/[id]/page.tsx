@@ -58,6 +58,15 @@ export default function OrderDetailPage() {
   const [loading, setLoading] = useState(true)
   const [wsConnected, setWsConnected] = useState(false)
   const wsRef = useRef<WebSocket | null>(null)
+  const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null)
+  const reconnectCountRef = useRef(0)
+  const maxReconnectAttempts = 10 // 最大重连次数
+
+  // 使用 useRef 保存 orderId，避免闭包问题
+  const orderIdRef = useRef(orderId)
+  useEffect(() => {
+    orderIdRef.current = orderId
+  }, [orderId])
 
   useEffect(() => {
     if (orderId) {
@@ -66,8 +75,14 @@ export default function OrderDetailPage() {
     }
 
     return () => {
+      // 组件卸载时清理
       if (wsRef.current) {
         wsRef.current.close()
+        wsRef.current = null
+      }
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current)
+        reconnectTimerRef.current = null
       }
     }
   }, [orderId])
@@ -75,7 +90,7 @@ export default function OrderDetailPage() {
   const loadOrder = async () => {
     try {
       setLoading(true)
-      const res = await studentApi.getOrder(orderId)
+      const res = await studentApi.getOrder(orderIdRef.current)
       setOrder(res.data)
     } catch (err) {
       console.error('Failed to load order:', err)
@@ -85,23 +100,37 @@ export default function OrderDetailPage() {
   }
 
   const connectWebSocket = () => {
+    // 如果已有连接且是打开状态，不重新连接
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      return
+    }
+
     // 获取 WebSocket 服务器地址
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const host = window.location.host
-    const wsUrl = `${protocol}//${host}/ws/${orderId}`
+    const wsUrl = `${protocol}//${host}/ws/${orderIdRef.current}`
 
     try {
+      // 关闭旧连接
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
+
+      console.log(`Connecting WebSocket: ${wsUrl}`)
       const ws = new WebSocket(wsUrl)
       wsRef.current = ws
 
       ws.onopen = () => {
         console.log('WebSocket connected')
         setWsConnected(true)
+        reconnectCountRef.current = 0 // 连接成功，重置重连计数
       }
 
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data)
+          console.log('WebSocket message received:', data)
           if (data.type === 'order_update') {
             // 订单状态更新
             console.log('Order update received:', data.data)
@@ -113,15 +142,30 @@ export default function OrderDetailPage() {
         }
       }
 
-      ws.onclose = () => {
-        console.log('WebSocket disconnected')
+      ws.onclose = (event) => {
+        console.log('WebSocket disconnected, code:', event.code, 'reason:', event.reason)
         setWsConnected(false)
-        // 尝试重连
-        setTimeout(() => {
-          if (wsRef.current?.readyState !== WebSocket.OPEN) {
-            connectWebSocket()
+        
+        // 只在页面未卸载时才重连
+        if (reconnectCountRef.current < maxReconnectAttempts) {
+          reconnectCountRef.current++
+          const delay = Math.min(1000 * reconnectCountRef.current, 5000) // 递增延迟，最大5秒
+          console.log(`Attempting to reconnect (${reconnectCountRef.current}/${maxReconnectAttempts}) in ${delay}ms...`)
+          
+          // 清除之前的定时器
+          if (reconnectTimerRef.current) {
+            clearTimeout(reconnectTimerRef.current)
           }
-        }, 3000)
+          
+          reconnectTimerRef.current = setTimeout(() => {
+            // 再次检查是否需要重连
+            if (wsRef.current?.readyState !== WebSocket.OPEN) {
+              connectWebSocket()
+            }
+          }, delay)
+        } else {
+          console.log('Max reconnect attempts reached')
+        }
       }
 
       ws.onerror = (error) => {
